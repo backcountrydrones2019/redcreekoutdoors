@@ -1,12 +1,14 @@
 /* Red Creek Outdoors site Worker.
  *
- * Static assets answer every page. The Worker runs first only for /api/*
- * (wrangler.jsonc run_worker_first), so a plain HTML form post reaches it.
+ * Static assets answer every page. The Worker runs first on every request
+ * (wrangler.jsonc run_worker_first: true): it handles www, /api/* and /q/*,
+ * then hands the rest to env.ASSETS.
  *
  *   POST /api/request        booking and trapping requests from /contact
  *   POST /api/trap-request   hog trap requests: case record, ops email, landowner receipt (forms.ts)
  *   POST /api/hunt-booking   hunt requests with the marketing consent record (forms.ts)
  *   GET  /api/board, /api/case   read-only case board, gated (board.ts)
+ *   GET  /q/<slug>           printed QR sign: count the scan, send the person on (qr.ts)
  *
  * Mail: the zone's DMARC is p=reject. Anything claiming to be from
  * @redcreekoutdoors.com that isn't aligned gets dropped by the receiving
@@ -23,6 +25,7 @@ import { isBlocked } from './blocklist';
 import { handleTrapRequest, handleHuntBooking } from './forms';
 import { handleSocial, refreshFeed } from './social';
 import { handleBoard, handleCaseView } from './board';
+import { handleQrScan } from './qr';
 
 interface Env {
   ASSETS: Fetcher;
@@ -37,6 +40,7 @@ interface Env {
   BUILD_SHA?: string;
   BOARD_KEY?: string; // secret; /api/board 404s until it is set
   CASE_WEBHOOK?: string;
+  OFFICE?: D1Database; // Back Office database: reads qr_codes, writes qr_scans (worker/qr.ts)
 }
 
 type Lead = {
@@ -174,6 +178,8 @@ export default {
     if (url.hostname === 'www.redcreekoutdoors.com') {
       return Response.redirect(`https://redcreekoutdoors.com${url.pathname}${url.search}`, 301);
     }
+    // A printed QR sign. Logs the scan, then sends the person on. worker/qr.ts.
+    if (url.pathname.startsWith('/q/')) return handleQrScan(request, env, ctx);
     if (url.pathname === '/api/request') return handleRequest(request, env, ctx);
     if (url.pathname === '/api/trap-request') return handleTrapRequest(request, env, ctx);
     if (url.pathname === '/api/hunt-booking') return handleHuntBooking(request, env, ctx);

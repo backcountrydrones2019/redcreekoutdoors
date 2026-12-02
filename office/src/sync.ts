@@ -68,6 +68,16 @@ function fromTrapCase(c: any): Row {
   };
 }
 
+/** The QR sign a lead came in from, if its first page carried utm_source=qr (worker/qr.ts adds it). */
+function signOf(rec: any): string {
+  const landing = s(rec?.intake?.source?.landing ?? rec?.source?.landing ?? rec?.landing);
+  const q = landing.indexOf('?');
+  if (q < 0) return '';
+  const p = new URLSearchParams(landing.slice(q + 1));
+  const slug = (p.get('utm_campaign') ?? '').toLowerCase();
+  return p.get('utm_source') === 'qr' && /^[a-z0-9][a-z0-9-]{1,30}$/.test(slug) ? slug : '';
+}
+
 export async function syncFromSite(env: Env, force = false): Promise<number> {
   if (!env.LEADS) return 0;
   const now = Date.now();
@@ -100,6 +110,9 @@ export async function syncFromSite(env: Env, force = false): Promise<number> {
     let rec: any;
     try { rec = JSON.parse(raw); } catch { continue; }
     const row = key.startsWith('case:') ? fromTrapCase(rec) : rec.kind === 'hunt_booking' ? fromHuntBooking(rec) : fromContact(rec);
+    // Exact shape matters: the QR sign page finds its leads by ["QR sign","<slug>"] in details.
+    const sign = signOf(rec);
+    if (sign) row.details.push(['QR sign', sign]);
     const skip = !row.id || !row.name || isTest(row.name, row.email) || isBlocked(row.name, row.email, row.phone) || rec?.intake?.honeypot === true;
     if (skip) {
       await env.DB.prepare(`INSERT OR IGNORE INTO meta (k, v) VALUES (?1, ?2)`).bind(`skip:${ref}`, ref).run();

@@ -13,6 +13,8 @@ import {
 } from './pages';
 import { HUNT_OPTIONS } from '../../src/data/hunt-booking';
 import { parseDocs, onlineBody, onlineCard, type Decision } from './online';
+import { SLUG, checkDest, freeSlug, qrSvg, qrPng, scanUrl, scanStats, scanTotals, destLabel, type QrCode } from './qr';
+import { qrListBody, qrOneBody } from './qrpages';
 
 const HUNT_TYPES = new Set<string>([...HUNT_OPTIONS.map((h) => h.value), 'trapping']);
 const REF = /^[A-Z0-9-]{3,40}$/;
@@ -173,6 +175,28 @@ async function get(path: string, url: URL, env: Env, user: User, flash?: string)
     ]);
     const updated = rows.find((r) => r.name === 'meta')?.updated_at ?? null;
     return page({ title: 'Web & Social', user, active: '/online', flash, body: onlineBody(parseDocs(rows), updated, new Map(decs.map((x) => [x.id, x])), url.searchParams.get('done') === '1') });
+  }
+
+  if (path === '/qr') {
+    const [codes, totals] = await Promise.all([
+      all<QrCode>(env.DB.prepare(`SELECT * FROM qr_codes ORDER BY created_at DESC`)),
+      scanTotals(env.DB),
+    ]);
+    return page({ title: 'QR Signs', user, active: '/qr', flash, body: qrListBody(codes, totals) });
+  }
+
+  const qrMatch = /^\/qr\/([a-z0-9][a-z0-9-]{1,30})(\.svg|\.png)?$/.exec(path);
+  if (qrMatch) {
+    const c = await env.DB.prepare(`SELECT * FROM qr_codes WHERE slug = ?1`).bind(qrMatch[1]).first<QrCode>();
+    if (!c) return message('Not found', 'There’s no QR code by that name.', 404);
+    const file = `red-creek-qr-${c.slug}`;
+    if (qrMatch[2] === '.svg') {
+      return new Response(qrSvg(scanUrl(c.slug), 1200), { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${file}.svg"` } });
+    }
+    if (qrMatch[2] === '.png') {
+      return new Response(await qrPng(scanUrl(c.slug), 1200), { headers: { 'content-type': 'image/png', 'cache-control': 'no-store', 'content-disposition': `attachment; filename="${file}.png"` } });
+    }
+    return page({ title: c.label, user, active: '/qr', flash, body: qrOneBody(c, await scanStats(env.DB, c.slug)) });
   }
 
   if (path === '/activity') {
@@ -336,6 +360,51 @@ async function post(path: string, url: URL, fd: FormData, env: Env, u: User): Pr
       .bind(id, decision, reason || null, u.name, u.email, now).run();
     await log(env, u, `${decision === 'approve' ? 'Approved' : 'Turned down'} report item ${id}: ${action.slice(0, 140)}${reason ? ` (${reason})` : ''}`, {});
     return see('/online#todo', decision === 'approve' ? `${id} approved` : `${id} turned down`);
+  }
+
+  if (path === '/qr' || /^\/qr\/[a-z0-9-]+$/.test(path)) {
+    const editing = path === '/qr' ? null : path.slice(4);
+    const label = str(fd, 'label', 80);
+    const placed = str(fd, 'placed', 120) || null;
+    const pick = str(fd, 'dest', 300);
+    const dest = checkDest(pick === 'other' ? str(fd, 'dest_other', 300) : pick);
+    const values = { label, placed: placed ?? '', dest: pick === 'other' ? str(fd, 'dest_other', 300) : pick, slug: str(fd, 'slug', 31) };
+
+    if (!editing) {
+      const redo = async (error: string) => {
+        const [codes, totals] = await Promise.all([all<QrCode>(env.DB.prepare(`SELECT * FROM qr_codes ORDER BY created_at DESC`)), scanTotals(env.DB)]);
+        return page({ title: 'QR Signs', user: u, active: '/qr', body: qrListBody(codes, totals, values, error) });
+      };
+      if (!label) return redo('Give the sign a name, like "Feed store sign, Salado".');
+      if ('error' in dest) return redo(dest.error);
+      const asked = values.slug.toLowerCase();
+      if (asked && !SLUG.test(asked)) return redo('The name in the link can only use lowercase letters, numbers and dashes, 2 to 31 of them.');
+      if (asked && (await env.DB.prepare(`SELECT 1 FROM qr_codes WHERE slug = ?1`).bind(asked).first())) return redo(`There’s already a code called ${asked}. Pick another name.`);
+      const slug = asked || (await freeSlug(env.DB, label));
+      if (!slug) return redo('Couldn’t make a link name from that. Fill in "Name in the link" yourself.');
+      await env.DB.prepare(`INSERT INTO qr_codes (slug, label, placed, dest, disabled, created_at, created_by) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6)`)
+        .bind(slug, label, placed, dest.to, now, u.name).run();
+      await log(env, u, `Made QR code "${label}" (/q/${slug}) going to ${destLabel(dest.to)}`, {});
+      return see(`/qr/${slug}`, 'Code made. Download it and scan it with your phone before you print.');
+    }
+
+    const c = SLUG.test(editing) ? await env.DB.prepare(`SELECT * FROM qr_codes WHERE slug = ?1`).bind(editing).first<QrCode>() : null;
+    if (!c) return message('Not found', 'There’s no QR code by that name.', 404);
+    const redo = async (error: string) => page({ title: c.label, user: u, active: '/qr', body: qrOneBody({ ...c, label: label || c.label, placed }, await scanStats(env.DB, c.slug), error) });
+    if (!label) return redo('The sign needs a name.');
+    if ('error' in dest) return redo(dest.error);
+    const off = fd.get('off') === '1' ? 1 : 0;
+    const changes = [
+      label !== c.label ? `name to "${label}"` : '',
+      (placed ?? '') !== (c.placed ?? '') ? `where it hangs to "${placed ?? 'blank'}"` : '',
+      dest.to !== c.dest ? `destination from ${destLabel(c.dest)} to ${destLabel(dest.to)}` : '',
+      off !== c.disabled ? (off ? 'turned it off' : 'turned it back on') : '',
+    ].filter(Boolean);
+    if (!changes.length) return see(`/qr/${c.slug}`);
+    await env.DB.prepare(`UPDATE qr_codes SET label = ?1, placed = ?2, dest = ?3, disabled = ?4, updated_at = ?5, updated_by = ?6 WHERE slug = ?7`)
+      .bind(label, placed, dest.to, off, now, u.name, c.slug).run();
+    await log(env, u, `QR code /q/${c.slug}: changed ${changes.join(', ')}`, {});
+    return see(`/qr/${c.slug}`, dest.to !== c.dest ? 'Saved. Every scan from now on goes to the new page.' : 'Saved');
   }
 
   const cb = /^\/callback\/(\d+)\/done$/.exec(path);

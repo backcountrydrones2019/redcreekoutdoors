@@ -47,6 +47,13 @@
     { "binding": "SOCIAL", "id": "d7f754a4916d4937b01eee3a2a4a613e" }
   ],
 
+  // The RCO Back Office database. The site only reads qr_codes and inserts
+  // qr_scans (worker/qr.ts, /q/<slug>); everything else in it is the Back
+  // Office's. If it's unreachable, a scan still lands on the home page.
+  "d1_databases": [
+    { "binding": "OFFICE", "database_name": "rco-office", "database_id": "48f1487b-c771-49ab-8527-2e349f25bc9f" }
+  ],
+
   "observability": { "enabled": true },
 
   /* LIVE since 2026-10-20 (migration-runbook.md, Phase D). Zone routes, not a

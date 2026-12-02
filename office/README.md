@@ -16,6 +16,13 @@ buttons, plain words, works on a phone or a laptop.
 - `src/auth.ts` Cloudflare Access sign-in check (ported from the BCD console).
   Only emails in `USERS` (wrangler.jsonc) get in.
 - D1 database `rco-office`. Schema in `migrations/`.
+- `src/qr.ts` and `src/qrpages.ts` QR Signs: make a code per sign, download
+  it (PNG for Adobe Express or a text, SVG for a print shop), see scans by
+  town, device and day, and the website leads that started with a scan. The
+  sign encodes `redcreekoutdoors.com/q/<slug>`; the public site's
+  `worker/qr.ts` counts the scan (table `qr_scans`, no IP stored) and sends the
+  person on with `utm_source=qr&utm_campaign=<slug>`. `sync.ts` tags those leads
+  with a `QR sign` detail. Codes are never deleted, only turned off.
 
 Hunt types and prices come from the site (`src/data/hunt-booking.ts`,
 `src/consts.ts`), so a price change on the site shows up here too.

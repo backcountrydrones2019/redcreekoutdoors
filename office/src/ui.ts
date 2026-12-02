@@ -85,6 +85,7 @@ const P: Record<string, string> = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
   pig: '<path d="M4 12a7 6 0 0 1 14 0v3a3 3 0 0 1-3 3H9a5 5 0 0 1-5-5z"/><path d="M18 11h2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-2"/><path d="M8 18v3M14 18v3M8 9l-2-3"/>',
 };
 export const icon = (name: string, size = 22) =>
@@ -133,6 +134,7 @@ const NAV = [
   { href: '/leads', label: 'Leads', icon: 'inbox' },
   { href: '/calendar', label: 'Calendar', icon: 'calendar' },
   { href: '/online', label: 'Web & Social', icon: 'chart' },
+  { href: '/qr', label: 'QR Signs', icon: 'qr' },
   { href: '/activity', label: 'Who did what', icon: 'clock' },
 ];
 
@@ -167,8 +169,9 @@ export function message(title: string, text: string, status = 200): Response {
   );
 }
 
-/** Tiny browser helpers: the deposit line on the hunt form, and stopping a double tap from posting twice. */
+/** Tiny browser helpers: Copy the link on QR signs, the deposit line on the hunt form, and stopping a double tap from posting twice. */
 const JS = `
+document.addEventListener('click',function(e){var b=e.target.closest('[data-copy]');if(!b)return;var t=b.textContent;(navigator.clipboard?navigator.clipboard.writeText(b.dataset.copy):Promise.reject()).then(function(){b.textContent='Copied'},function(){window.prompt('Copy this link',b.dataset.copy)}).then(function(){setTimeout(function(){b.textContent=t},2000)})});
 document.addEventListener('submit',function(e){var b=e.target.querySelector('button[type=submit]:not([formaction])');if(e.submitter){e.submitter.disabled=true;var h=document.createElement('input');h.type='hidden';h.name=e.submitter.name;h.value=e.submitter.value;if(e.submitter.name)e.target.appendChild(h)}});
 var t=document.querySelector('[data-total]');if(t){var o=document.querySelector('[data-half]');var f=function(){var v=parseInt(t.value.replace(/[^0-9]/g,''),10);o.textContent=v>0?'$'+Math.round(v/2).toLocaleString('en-US'):'half the total'};t.addEventListener('input',f);f()}
 var g=document.querySelector('[data-guns]'),ty=document.querySelector('[data-type]');if(g&&ty&&t){var s=function(){var p=parseInt((ty.selectedOptions[0]||{}).dataset.each||'0',10),n=parseInt(g.value||'0',10);if(p>0&&n>0&&!t.dataset.touched){t.value=p*n;t.dispatchEvent(new Event('input'))}};g.addEventListener('input',s);ty.addEventListener('change',s);t.addEventListener('keydown',function(){t.dataset.touched=1})}
@@ -190,14 +193,14 @@ p{margin:0 0 10px}
 .mark{background:var(--red);border-radius:8px;padding:5px 8px;font-size:15px;letter-spacing:.04em}
 .who{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:15px;color:#d8d3cc}
 .topnav{display:none}
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom)}
 .tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 1px 8px;font-size:11px;text-align:center;line-height:1.2;font-weight:600;text-decoration:none;color:var(--muted)}
 .tabbar a.on{color:var(--red)}
-@media (min-width:860px){
+@media (min-width:1080px){
   body{padding-bottom:40px}
   .tabbar{display:none}
   .topnav{display:flex;gap:4px;margin-left:24px}
-  .topnav a{display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:10px;text-decoration:none;font-weight:600;font-size:16px;color:#d8d3cc}
+  .topnav a{display:flex;align-items:center;gap:6px;padding:9px 11px;border-radius:10px;text-decoration:none;font-weight:600;font-size:15px;color:#d8d3cc;white-space:nowrap}
   .topnav a.on,.topnav a:hover{background:#3a3837;color:#fff}
 }
 .wrap{max-width:1100px;margin:0 auto;padding:18px 16px}
@@ -244,7 +247,7 @@ dl.kv{display:grid;grid-template-columns:minmax(110px,34%) 1fr;gap:8px 14px}
 dl.kv dt{color:var(--muted);font-size:15px}
 dl.kv dd{font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap}
 form .f{margin-bottom:14px}
-label.l{display:block;font-weight:700;margin-bottom:6px}
+label.l,span.l{display:block;font-weight:700;margin-bottom:6px}
 .hint{color:var(--muted);font-size:14px;margin-top:4px}
 input[type=text],input[type=tel],input[type=email],input[type=date],input[type=time],input[type=number],input[type=search],select,textarea{width:100%;font:inherit;font-size:17px;padding:12px;border:2px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-height:52px}
 textarea{min-height:96px}
@@ -278,4 +281,21 @@ details.more summary{cursor:pointer;font-weight:700;color:var(--blue);padding:6p
 details.more summary::-webkit-details-marker{display:none}
 .search{display:flex;gap:8px;margin:12px 0}
 .search input{flex:1}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;overflow-wrap:anywhere}
+.err{background:#fbe3e3;color:#9c1c20;border-radius:10px;padding:10px 12px;font-weight:700;margin-bottom:12px}
+.hint.inline{display:inline;font-weight:400}
+.choice.stack{flex-direction:column}
+.qrthumb{flex:none;line-height:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.qrthumb svg{width:64px;height:64px}
+.qrbig{text-align:center;line-height:0}
+.qrbig svg{width:100%;max-width:300px;height:auto;border:1px solid var(--line);border-radius:10px}
+.qrnum{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:13px;color:var(--muted)}
+.qrnum b{font-size:26px;line-height:1;color:var(--ink)}
+.qrnum .wk{color:var(--green);font-weight:700}
+.tiles.two-up{grid-template-columns:1fr 1fr;margin-top:0}
+.tile .n+.l{margin-top:6px}
+.bars{list-style:none}
+.bars li{display:grid;grid-template-columns:62px 1fr 34px;gap:8px;align-items:center;padding:3px 0;font-size:14px}
+.bars .bar{height:14px;border-radius:4px;background:var(--green);width:var(--w)}
+.bars b{text-align:right}
 `;

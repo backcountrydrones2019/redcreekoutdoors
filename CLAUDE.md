@@ -51,6 +51,6 @@ npm run preview   # wrangler dev, Worker plus assets on :8787
 
 ## RCO Back Office
 
-`office/` is a second Worker, `rco-office`, at office.redcreekoutdoors.com behind Cloudflare Access: leads, hunt calendar, call backs, who did what (D1 `rco-office`). It reads the site's KV and never writes it, so the public site doesn't depend on it. Deployed by the `office` job in deploy.yml after the site. Plain words and big buttons are the point: Ray and Cody use it. Details in `office/README.md`.
+`office/` is a second Worker, `rco-office`, at office.redcreekoutdoors.com behind Cloudflare Access: leads, hunt calendar, call backs, who did what (D1 `rco-office`). It reads the site's KV and never writes it, so the public site doesn't depend on it. One exception runs the other way: QR Signs (2026-12-02). The site Worker binds the Back Office D1 as `OFFICE`, reads `qr_codes` and inserts `qr_scans` for `/q/<slug>` (`worker/qr.ts`); if D1 is unreachable the scan still lands on the home page. Deployed by the `office` job in deploy.yml after the site. Plain words and big buttons are the point: Ray and Cody use it. Details in `office/README.md`.
 
 Mail: the apex DMARC is `p=reject`. Send only from a verified Resend subdomain. Interim sender is `send.backcountrydrones.com`; switch to `send.redcreekoutdoors.com` once verified (runbook F7).
